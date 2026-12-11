@@ -180,7 +180,7 @@ header .chip{font-size:12px;padding:0 4px}
       <div class="sinner"><span class="slabel">ハズレ連続</span><span class="snum" id="snum">0</span><span class="sunit">連</span></div>
     </section>
     <section class="panel ev">
-      <div class="evl">一口あたりの<br>期待値（経費9%込）</div>
+      <div class="evl">一口あたりの<br>期待値</div>
       <div class="evn"><span id="evnum">-</span><small>円</small></div>
     </section>
   </div>
@@ -342,7 +342,7 @@ header .chip{font-size:12px;padding:0 4px}
   function sumText() {
     const r = remain();
     const total = r.reduce((a, p) => a + (p.price || 0), 0);
-    $('pSum').textContent = '登録 ' + prizes.length + '件 / 残り ' + r.length + '件 / 残り合計 ' + yen(total) + ' / 経費9%込必要売上 ' + yen(Math.ceil(total / 0.91));
+    $('pSum').textContent = '登録 ' + prizes.length + '件 / 残り ' + r.length + '件 / 残り合計 ' + yen(total);
   }
   function mk(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e; }
   function drawPrizes(focusLast) {
