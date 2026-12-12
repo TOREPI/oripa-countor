@@ -261,17 +261,82 @@ header .chip{font-size:12px;padding:0 4px}
   let presets = Array.from({ length: 5 }, () => ({ name: '', data: null }));
 
   /* ---- 保存 ---- */
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ init, s, streak, linked, prizes, presets, activeSet })); } catch (e) {} };
-  function load() {
-    try {
-      const d = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (d && d.init && d.s) { init = d.init; s = d.s; streak = d.streak || 0; linked = d.linked !== false; prizes = Array.isArray(d.prizes) ? d.prizes : [];
-      if (Array.isArray(d.presets) && d.presets.length === 5) presets = d.presets;
-      activeSet = Number.isInteger(d.activeSet) ? d.activeSet : -1;
-      return true; }
-    } catch (e) {}
-    return false;
+  const endpoint = 'https://oripa-counter-69f2e-default-rtdb.asia-southeast1.firebasedatabase.app/oripaCounter/state.json';
+  const snapshot = () => JSON.stringify({ init, s, streak, linked, prizes, presets, activeSet });
+  let etag = null, baseline = '', pending = false, ready = false, applying = false, polling = false;
+  const status = document.createElement('div');
+  status.style.cssText = 'position:fixed;bottom:0;left:0;right:0;text-align:center;background:#07091a;color:#cbd5e1;font-size:11px;padding:4px;z-index:20;pointer-events:none';
+  document.body.appendChild(status);
+  const note = t => status.textContent = t;
+  function apply(d) {
+    if (!d || !d.init || !d.s) return false;
+    init=d.init; s=d.s; streak=d.streak||0; linked=d.linked!==false;
+    prizes=Array.isArray(d.prizes)?d.prizes:[];
+    presets=Array.isArray(d.presets)&&d.presets.length===5?d.presets:Array.from({length:5},()=>({name:'',data:null}));
+    activeSet=Number.isInteger(d.activeSet)?d.activeSet:-1; return true;
   }
+  function load() { try { return apply(JSON.parse(localStorage.getItem(KEY)||'null')); } catch(e) { return false; } }
+  function cache() { try { localStorage.setItem(KEY,snapshot()); } catch(e) {} }
+  function refresh(d) {
+    applying=true; apply(d); baseline=snapshot(); render(false); cache();
+    if ($('mPrize').classList.contains('on')) drawPrizes();
+    if ($('mPreset').classList.contains('on')) drawPresets();
+    if ($('mPick').classList.contains('on')) closePick();
+    applying=false;
+  }
+  async function readCloud() {
+    const res=await fetch(endpoint,{headers:{'X-Firebase-ETag':'true'},cache:'no-store'});
+    if(!res.ok) throw Error('HTTP '+res.status);
+    const tag=res.headers.get('ETag'); if(!tag) throw Error('ETag unavailable');
+    return {tag,data:await res.json()};
+  }
+  async function writeCloud(body,tag) {
+    const res=await fetch(endpoint,{method:'PUT',headers:{'Content-Type':'application/json','if-match':tag},body});
+    if(res.status===412) return false;
+    if(!res.ok) throw Error('HTTP '+res.status);
+    return true;
+  }
+  async function sync() {
+    if(pending||polling) return;
+    polling=true;
+    try {
+      const remote=await readCloud();
+      if(remote.data===null) {
+        if(!await writeCloud(snapshot(),remote.tag)) return;
+        const next=await readCloud(); etag=next.tag; refresh(next.data);
+      } else if(!ready||remote.tag!==etag) {
+        etag=remote.tag; refresh(remote.data);
+      }
+      ready=true; note('● 同期中');
+    } catch(e) { ready=false; note('● 同期未接続：Firebase設定・通信を確認'); }
+    finally { polling=false; }
+  }
+  const save = () => {
+    if(applying) return;
+    const body=snapshot();
+    if(body===baseline) return;
+    if(!ready||pending||polling) { if(baseline) refresh(JSON.parse(baseline)); return; }
+    pending=true; note('保存中…');
+    (async()=>{
+      try {
+        if(!await writeCloud(body,etag)) {
+          const remote=await readCloud(); etag=remote.tag; refresh(remote.data);
+          alert('別端末で更新されました。最新の状態を確認してから操作し直してください。');
+        } else {
+          const remote=await readCloud(); etag=remote.tag; refresh(remote.data);
+        }
+        note('● 同期中');
+      } catch(e) { ready=false; if(baseline) refresh(JSON.parse(baseline)); note('● 保存未確認：再接続中'); }
+      finally { pending=false; }
+    })();
+  };
+  // 同期準備中・保存中の操作を防止する（パスコード入力は除く）。
+  for(const type of ['click','input','change']) document.addEventListener(type,e=>{
+    if(e.target.closest('#lock')) return;
+    if((!ready||pending||polling)&&e.target.closest('button,input')) {
+      e.preventDefault(); e.stopImmediatePropagation();
+    }
+  },true);
 
   /* ---- 表示 ---- */
   function clamp() {
@@ -530,8 +595,11 @@ header .chip{font-size:12px;padding:0 4px}
 
   /* ---- 起動 ---- */
   const had = load();
+  baseline = snapshot();
   render(false);
-  if (!had) openSet();
+  note('● 接続中…');
+  sync().then(() => { if (ready && !had && !init.total) openSet(); });
+  setInterval(sync, 1500);
 })();
 </script>
 </body>
