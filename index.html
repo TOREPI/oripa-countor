@@ -219,9 +219,7 @@ header .chip{font-size:12px;padding:0 4px}
     <h2>あたり商品の登録</h2>
     <div class="psum" id="pSum"></div>
     <div class="pnote">CSV形式：No, 景品名, 金額（合計行は除外）</div>
-    <button class="chip" id="pImport" style="width:100%;margin-bottom:8px">CSVから一括登録</button>
-    <input type="file" id="pFile" accept=".csv,text/csv" hidden style="display:none">
-    <div class="pnote" id="pImportMsg" role="status" style="white-space:pre-wrap"></div>
+    <div class="pnote">CSV一括登録はプリセット画面から行えます。</div>
     <div class="plist" id="pList"></div>
     <button class="chip" id="pAdd" style="width:100%;margin-top:6px">＋ 商品を追加</button>
     <button class="chip" id="pClose" style="width:100%;margin-top:10px;background:var(--pink)">閉じる</button>
@@ -232,6 +230,9 @@ header .chip{font-size:12px;padding:0 4px}
   <div class="card">
     <h2>プリセット</h2>
     <div class="pnote">今の状態（残り数・あたり商品・ハズレ連続）を5つまで保存できます</div>
+    <div class="pnote">登録先のセットを選んでCSVを登録してください。</div>
+    <input type="file" id="psFile" accept=".csv,text/csv" hidden style="display:none">
+    <div class="pnote" id="psImportMsg" role="status" style="white-space:pre-wrap"></div>
     <div id="psList"></div>
     <button class="chip" id="psClose" style="width:100%;background:var(--pink)">閉じる</button>
   </div>
@@ -468,24 +469,43 @@ header .chip{font-size:12px;padding:0 4px}
     if (!result.length) throw new Error('登録できる景品がありません');
     return result;
   }
-  $('pImport').onclick = () => $('pFile').click();
-  $('pFile').onchange = async e => {
-    const file = e.target.files[0]; if (!file) return;
-    const msg = $('pImportMsg'); msg.textContent = '';
+  let csvTarget = null;
+  function choosePresetCSV(i) {
+    csvTarget = { index:i, original:JSON.stringify(presets[i]), wasActive:activeSet===i, current:activeSet===i?snapshot():null };
+    $('psImportMsg').textContent = '';
+    $('psFile').click();
+  }
+  $('psFile').onchange = async e => {
+    const file=e.target.files[0], target=csvTarget;
+    csvTarget=null;
+    if(!file||!target) return;
+    const msg=$('psImportMsg');
     try {
-      const bytes = await file.arrayBuffer(); let text;
-      try { text = new TextDecoder('utf-8', {fatal:true}).decode(bytes); }
-      catch (_) { text = new TextDecoder('shift_jis', {fatal:true}).decode(bytes); }
-      const list = csvPrizes(text);
-      const total = list.reduce((a,p) => a+p.price,0);
-      const mode = prizes.length ? prompt(list.length + '件 / ' + yen(total) + '\n1：追加登録　2：既存商品を置き換え\nキャンセルで中止', '1') : (confirm(list.length + '件 / ' + yen(total) + ' を登録しますか？') ? '1' : null);
-      if (mode !== '1' && mode !== '2') { msg.textContent = '登録を中止しました'; return; }
-      prizes = mode === '2' ? list : prizes.concat(list);
-      render(false); drawPrizes();
-      msg.textContent = list.length + '件を登録しました（' + yen(total) + '）。' + (remain().length !== s.hit ? '\n残りあたり数と登録商品数が異なります。初期値・残数を確認してください。' : '');
-    } catch (err) { msg.textContent = '読み込みエラー：' + err.message; }
-    finally { e.target.value = ''; }
+      const bytes=await file.arrayBuffer(); let text;
+      try { text=new TextDecoder('utf-8',{fatal:true}).decode(bytes); }
+      catch (_) { text=new TextDecoder('shift_jis',{fatal:true}).decode(bytes); }
+      const list=csvPrizes(text), i=target.index;
+      const total=list.reduce((a,p)=>a+p.price,0);
+      const check=()=>ready&&!pending&&!polling&&JSON.stringify(presets[i])===target.original&&(activeSet===i)===target.wasActive&&(!target.wasActive||snapshot()===target.current);
+      if(!check()) throw Error('同期中、または登録先が更新されました。もう一度お試しください。');
+      const sl=presets[i], label=sl.name||'セット'+(i+1);
+      const oldTotal=target.wasActive?init.total:sl.data?.init?.total;
+      const input=prompt(label+' に '+list.length+'件 / '+yen(total)+' を登録します。\n総口数を入力してください（あたり数はCSV件数）',String(Math.max(list.length,oldTotal||0)));
+      if(input===null) return;
+      const t=Number(input.trim());
+      if(!/^\d+$/.test(input.trim())||!Number.isSafeInteger(t)||t<list.length) throw Error('総口数はあたり数以上の整数を入力してください');
+      if(!confirm(label+' にCSVを登録します。'+(sl.data||target.wasActive?'\nこのセットの景品・残数・連続ハズレを初期化します。':'')+'\n総口数：'+t+' / あたり：'+list.length+'件')) return;
+      if(!check()) throw Error('登録先が更新されました。もう一度お試しください。');
+      sl.data={init:{total:t,hit:list.length},s:{total:t,hit:list.length},streak:0,prizes:list};
+      if(target.wasActive) {
+        const x=JSON.parse(JSON.stringify(sl.data)); init=x.init;s=x.s;streak=0;prizes=x.prizes;render(false);
+      } else save();
+      drawPresets();
+      msg.textContent=label+'：'+list.length+'件 / '+yen(total)+' の登録を送信しました。画面下部の同期状況をご確認ください。';
+    } catch(err) { msg.textContent='登録エラー：'+err.message; }
+    finally { e.target.value=''; }
   };
+
   $('pClose').onclick = () => $('mPrize').classList.remove('on');
   $('mPrize').addEventListener('click', e => { if (e.target.id === 'mPrize') $('mPrize').classList.remove('on'); });
 
@@ -544,7 +564,8 @@ header .chip{font-size:12px;padding:0 4px}
       if (d) arm(cl, '削除', () => { sl.data = null; if (activeSet === i) activeSet = -1; save(); drawPresets(); });
       else { cl.textContent = '削除'; cl.disabled = true; }
       bar.append(sv, ld, cl);
-      card.append(top, info, bar); box.appendChild(card);
+      const csv=mk("button","chip","このセットにCSV登録"); csv.style.cssText="width:100%;margin-top:8px"; csv.onclick=()=>choosePresetCSV(i);
+      card.append(top, info, bar, csv); box.appendChild(card);
     });
   }
   $('btnPreset').onclick = () => { drawPresets(); $('mPreset').classList.add('on'); };
