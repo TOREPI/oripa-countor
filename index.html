@@ -297,11 +297,15 @@ header .chip{font-size:12px;padding:0 4px}
     if(!res.ok) throw Error('HTTP '+res.status);
     return true;
   }
+  function editingField() {
+    return document.activeElement?.matches('#mPrize input:not([type=file]), #mPreset input:not([type=file])');
+  }
   async function sync() {
-    if(pending||polling) return;
+    if(pending||polling||editingField()) return;
     polling=true;
     try {
       const remote=await readCloud();
+      if(editingField()) return;
       if(remote.data===null) {
         if(!await writeCloud(snapshot(),remote.tag)) return;
         const next=await readCloud(); etag=next.tag; refresh(next.data);
@@ -331,9 +335,14 @@ header .chip{font-size:12px;padding:0 4px}
       finally { pending=false; }
     })();
   };
+  // 入力中は画面の再描画を止め、確定時だけ保存する。
+  document.addEventListener('focusin', e => {
+    if(e.target.matches('#mPrize input:not([type=file]), #mPreset input:not([type=file])') && (!ready||pending||polling)) e.target.blur();
+  });
   // 同期準備中・保存中の操作を防止する（パスコード入力は除く）。
   for(const type of ['click','input','change']) document.addEventListener(type,e=>{
     if(e.target.closest('#lock')) return;
+    if(e.type==='input' && e.target.matches('#mPrize input:not([type=file]), #mPreset input:not([type=file])')) return;
     if((!ready||pending||polling)&&e.target.closest('button,input')) {
       e.preventDefault(); e.stopImmediatePropagation();
     }
@@ -418,10 +427,10 @@ header .chip{font-size:12px;padding:0 4px}
       const row = mk('div', 'prow' + (p.got ? ' got' : ''));
       const tg = mk('button', 'tg' + (p.got ? ' on' : ''), p.got ? '✓' : '○');
       tg.onclick = () => { p.got = !p.got; render(false); drawPrizes(); };
-      const nm = mk('input', 'pn'); nm.type = 'text'; nm.placeholder = '商品名'; nm.value = p.name || ''; nm.maxLength = 40;
-      nm.oninput = () => { p.name = nm.value; save(); };
+      const nm = mk('input', 'pn'); nm.type = 'text'; nm.placeholder = '商品名'; nm.value = p.name || ''; nm.maxLength = 200;
+      nm.onchange = () => { p.name = nm.value; save(); };
       const pr = mk('input', 'pp'); pr.type = 'number'; pr.inputMode = 'numeric'; pr.min = 0; pr.placeholder = '金額'; pr.value = p.price || '';
-      pr.oninput = () => { p.price = Math.max(0, parseInt(pr.value, 10) || 0); render(false); sumText(); };
+      pr.onchange = () => { p.price = Math.max(0, parseInt(pr.value, 10) || 0); render(false); sumText(); };
       const x = mk('button', 'px', '✕');
       x.onclick = () => { prizes = prizes.filter(q => q !== p); render(false); drawPrizes(); };
       row.append(tg, nm, pr, x); box.appendChild(row);
@@ -430,7 +439,7 @@ header .chip{font-size:12px;padding:0 4px}
     if (focusLast) { const ins = box.querySelectorAll('.pn'); if (ins.length) ins[ins.length - 1].focus(); }
   }
   $('btnPrize').onclick = () => { drawPrizes(); $('mPrize').classList.add('on'); };
-  $('pAdd').onclick = () => { prizes.push({ id: Date.now() + Math.random(), name: '', price: 0, got: false }); render(false); drawPrizes(true); };
+  $('pAdd').onclick = () => { prizes.push({ id: Date.now() + Math.random(), name: '', price: 0, got: false }); render(false); drawPrizes(); };
   function parseCSV(text) {
     const rows = []; let row = [], field = '', quoted = false;
     text = text.replace(/^\uFEFF/, '');
@@ -546,8 +555,8 @@ header .chip{font-size:12px;padding:0 4px}
     presets.forEach((sl, i) => {
       const card = mk('div', 'ps' + (i === activeSet ? ' act' : ''));
       const top = mk('div', 'pt'); top.appendChild(mk('b', '', String(i + 1)));
-      const nm = mk('input'); nm.type = 'text'; nm.maxLength = 14; nm.placeholder = 'セット' + (i + 1); nm.value = sl.name || '';
-      nm.oninput = () => { sl.name = nm.value; save(); };
+      const nm = mk('input'); nm.type = 'text'; nm.maxLength = 120; nm.placeholder = 'セット' + (i + 1); nm.value = sl.name || '';
+      nm.onchange = () => { sl.name = nm.value; save(); };
       top.appendChild(nm);
       const d = sl.data;
       const info = mk('div', 'pi', d ? 'あたり ' + d.s.hit + ' / ' + d.s.total + '・商品 ' + (d.prizes || []).length + '件・ハズレ ' + (d.streak || 0) + '連' : '（空き）');
