@@ -71,9 +71,6 @@ h1{margin:0;font-size:19px;font-weight:900;text-align:center;text-shadow:0 0 12p
 .pm button{flex:1;height:46px;border-radius:14px;font:inherit;font-size:24px;font-weight:900;color:#fff;cursor:pointer;background:var(--gray);border:2px solid #4a4f6e}
 .hit-col .pm button{border-color:var(--pink);box-shadow:0 0 8px rgba(255,45,149,.35)}
 .pm button:active{filter:brightness(1.5)}
-.display-settings{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
-.link{margin:0 2px;font-size:12px;color:#aeb3e0;display:flex;align-items:center;gap:6px}
-.link input{width:18px;height:18px;accent-color:var(--pink)}
 /* modal */
 .modal{position:fixed;inset:0;background:rgba(3,4,14,.8);display:none;align-items:center;justify-content:center;padding:18px;z-index:10}
 .modal.on{display:flex}
@@ -82,6 +79,14 @@ h1{margin:0;font-size:19px;font-weight:900;text-align:center;text-shadow:0 0 12p
 .card label{display:block;font-size:14px;margin:10px 0 4px;color:#c9cdf0}
 .card input{width:100%;height:50px;border-radius:14px;border:2px solid var(--line);background:var(--bg);color:#fff;font:inherit;font-size:22px;font-weight:900;text-align:center}
 .card input:focus{outline:none;border-color:var(--pink)}
+.card .setting-option{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:10px 0;padding:14px 12px;border:2px solid var(--line);border-radius:14px;background:var(--bg);cursor:pointer;color:#fff}
+.setting-option span{flex:1;min-width:0;line-height:1.4}
+.setting-option small{display:block;font-size:11px;font-weight:800;color:#aeb3e0;margin-top:4px}
+.card .setting-option input{appearance:none;-webkit-appearance:none;flex:0 0 48px;width:48px;height:28px;margin:0;border:2px solid #4a4f6e;border-radius:999px;background:var(--gray);position:relative;cursor:pointer;transition:background .15s}
+.card .setting-option input::before{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
+.card .setting-option input:checked{background:var(--pink);border-color:var(--pink)}
+.card .setting-option input:checked::before{transform:translateX(20px)}
+.card .setting-option input:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .err{color:#ff9fc9;font-size:13px;min-height:18px;margin-top:6px;text-align:center}
 /* passcode lock */
 #lock{position:fixed;inset:0;z-index:100;background:radial-gradient(120% 70% at 50% 0%,var(--bg2) 0%,var(--bg) 65%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:calc(20px + env(safe-area-inset-top,0px)) 20px calc(20px + env(safe-area-inset-bottom,0px))}
@@ -124,10 +129,11 @@ h1{margin:0;font-size:19px;font-weight:900;text-align:center;text-shadow:0 0 12p
 .ps .pb button.arm{background:var(--pink);border-color:var(--pink)}
 .ps .pb button:disabled{opacity:.35}
 .pnote{font-size:12px;color:#aeb3e0;text-align:center;margin:0 0 10px}
-header .chip{font-size:12px;padding:0 4px}
+header .row{gap:6px}
+header .chip{flex:1 1 auto;min-width:0;white-space:nowrap;font-size:clamp(10px,2.8vw,12px);padding:0 3px}
 /* landscape */
 @media (orientation:landscape) and (max-height:560px){
-  .app{max-width:none;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto 1fr;grid-template-areas:"head head" "p1 ctrl" "p2 ctrl" "st ctrl" "lk ctrl";gap:8px 12px;overflow:hidden;
+  .app{max-width:none;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto 1fr;grid-template-areas:"head head" "p1 ctrl" "p2 ctrl" "st ctrl" ". ctrl";gap:8px 12px;overflow:hidden;
     padding:calc(8px + env(safe-area-inset-top,0px)) calc(14px + env(safe-area-inset-right,0px)) calc(28px + env(safe-area-inset-bottom,0px)) calc(14px + env(safe-area-inset-left,0px))}
   header{grid-area:head;flex-direction:row;align-items:center;gap:12px}
   header .row{flex:0 0 74%}
@@ -135,7 +141,7 @@ header .chip{font-size:12px;padding:0 4px}
   .chip{min-height:34px;font-size:12px}
   .p1{grid-area:p1;padding:6px 10px}.p2{grid-area:p2;padding:6px 10px}
   .srow{grid-area:st}.streak{padding:6px 10px;min-height:21vh}.ev{padding:6px}
-  .ctrl{grid-area:ctrl;min-height:0}.display-settings{grid-area:lk;align-content:start}
+  .ctrl{grid-area:ctrl;min-height:0}
   .label{font-size:11px;margin:0}
   .num{font-size:min(8.5vh,44px)}.bar{margin:2px 0;height:4px}
   .pct{font-size:min(7.5vh,38px)}.est{font-size:12px;margin-top:0}
@@ -158,6 +164,7 @@ header .chip{font-size:12px;padding:0 4px}
       <button class="chip" id="btnPrize">あたり商品</button>
       <button class="chip" id="btnPreset">プリセット</button>
       <button class="chip" id="btnReset">リセット</button>
+      <button class="chip" id="btnSettings" aria-haspopup="dialog" aria-controls="mSettings">設定</button>
     </div>
   </header>
 
@@ -198,9 +205,20 @@ header .chip{font-size:12px;padding:0 4px}
     </div>
   </section>
 
-  <div class="display-settings">
-    <label class="link"><input type="checkbox" id="showEvChk" checked aria-controls="evPanel">期待値を表示</label>
-    <label class="link"><input type="checkbox" id="linkChk" checked>あたりの ± は全体の残りも連動する</label>
+</div>
+
+<div class="modal" id="mSettings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="card">
+    <h2 id="settingsTitle">設定</h2>
+    <label class="setting-option">
+      <span>期待値を表示<small>この端末のみ</small></span>
+      <input type="checkbox" role="switch" id="showEvChk" checked aria-controls="evPanel" aria-label="期待値を表示">
+    </label>
+    <label class="setting-option">
+      <span>あたりの ± は全体の残りも連動する<small>端末間で同期</small></span>
+      <input type="checkbox" role="switch" id="linkChk" checked aria-label="あたりのプラス・マイナス連動">
+    </label>
+    <button class="chip" id="settingsClose" style="width:100%;margin-top:14px;background:var(--pink)">閉じる</button>
   </div>
 </div>
 
@@ -359,9 +377,9 @@ header .chip{font-size:12px;padding:0 4px}
   document.addEventListener('focusin', e => {
     if(e.target.matches('#mPrize input:not([type=file]), #mPreset input:not([type=file])') && (!ready||pending||polling)) e.target.blur();
   });
-  // 同期準備中・保存中の操作を防止する（パスコード入力は除く）。
+  // 同期準備中・保存中の共有データ操作を防止する（ローカル設定は除く）。
   for(const type of ['click','input','change']) document.addEventListener(type,e=>{
-    if(e.target.closest('#lock') || e.target.id === 'showEvChk') return;
+    if(e.target.closest('#lock') || ['showEvChk','btnSettings','settingsClose'].includes(e.target.id)) return;
     if(e.type==='input' && e.target.matches('#mPrize input:not([type=file]), #mPreset input:not([type=file])')) return;
     if((!ready||pending||polling)&&e.target.closest('button,input')) {
       e.preventDefault(); e.stopImmediatePropagation();
@@ -412,7 +430,25 @@ header .chip{font-size:12px;padding:0 4px}
   $('missMinus').onclick = () => { if (s.total > s.hit) change(s.total - 1, s.hit, false); };
   $('linkChk').onchange = e => { linked = e.target.checked; save(); };
 
-  /* ---- 設定 ---- */
+  /* ---- 表示・操作設定 ---- */
+  const openSettings = () => {
+    renderEvVisibility();
+    $('linkChk').checked = linked;
+    $('mSettings').classList.add('on');
+    $('showEvChk').focus();
+  };
+  const closeSettings = () => {
+    $('mSettings').classList.remove('on');
+    $('btnSettings').focus();
+  };
+  $('btnSettings').onclick = openSettings;
+  $('settingsClose').onclick = closeSettings;
+  $('mSettings').addEventListener('click', e => { if (e.target.id === 'mSettings') closeSettings(); });
+  $('mSettings').addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeSettings();
+  });
+
+  /* ---- 初期値設定 ---- */
   const openSet = () => {
     $('inTotal').value = init.total; $('inHit').value = init.hit;
     $('setErr').textContent = ''; $('mSet').classList.add('on');
