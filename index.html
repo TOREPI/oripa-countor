@@ -20,7 +20,7 @@
 html,body{height:100%;margin:0}
 body{background:radial-gradient(120% 70% at 50% 0%,var(--bg2) 0%,var(--bg) 65%);color:#fff;font-family:var(--font);font-weight:800;display:flex;justify-content:center;touch-action:manipulation}
 .app{width:100%;max-width:480px;height:100%;display:flex;flex-direction:column;gap:10px;overflow-y:auto;
-  padding:calc(10px + env(safe-area-inset-top,0px)) 14px calc(10px + env(safe-area-inset-bottom,0px))}
+  padding:calc(10px + env(safe-area-inset-top,0px)) 14px calc(28px + env(safe-area-inset-bottom,0px))}
 header{display:flex;flex-direction:column;gap:8px}
 h1{margin:0;font-size:19px;font-weight:900;text-align:center;text-shadow:0 0 12px rgba(255,45,149,.7)}
 .row{display:flex;gap:10px}
@@ -40,6 +40,7 @@ h1{margin:0;font-size:19px;font-weight:900;text-align:center;text-shadow:0 0 12p
 /* streak + expected value */
 .srow{display:flex;gap:10px}
 .ev{flex:1.45;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;gap:5px}
+.ev[hidden]{display:none}
 .evl{font-size:clamp(10px,3.4vw,16px);color:#c9cdf0;line-height:1.3;white-space:nowrap;text-align:center}
 .evn{font-size:clamp(32px,10vw,56px);font-weight:900;color:#ffe27a;text-shadow:0 0 10px rgba(255,200,60,.5);font-variant-numeric:tabular-nums;line-height:1.1}
 .evn small{font-size:.4em;margin-left:2px;color:#fff3c8}
@@ -70,6 +71,7 @@ h1{margin:0;font-size:19px;font-weight:900;text-align:center;text-shadow:0 0 12p
 .pm button{flex:1;height:46px;border-radius:14px;font:inherit;font-size:24px;font-weight:900;color:#fff;cursor:pointer;background:var(--gray);border:2px solid #4a4f6e}
 .hit-col .pm button{border-color:var(--pink);box-shadow:0 0 8px rgba(255,45,149,.35)}
 .pm button:active{filter:brightness(1.5)}
+.display-settings{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
 .link{margin:0 2px;font-size:12px;color:#aeb3e0;display:flex;align-items:center;gap:6px}
 .link input{width:18px;height:18px;accent-color:var(--pink)}
 /* modal */
@@ -126,14 +128,14 @@ header .chip{font-size:12px;padding:0 4px}
 /* landscape */
 @media (orientation:landscape) and (max-height:560px){
   .app{max-width:none;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto 1fr;grid-template-areas:"head head" "p1 ctrl" "p2 ctrl" "st ctrl" "lk ctrl";gap:8px 12px;overflow:hidden;
-    padding:calc(8px + env(safe-area-inset-top,0px)) calc(14px + env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) calc(14px + env(safe-area-inset-left,0px))}
+    padding:calc(8px + env(safe-area-inset-top,0px)) calc(14px + env(safe-area-inset-right,0px)) calc(28px + env(safe-area-inset-bottom,0px)) calc(14px + env(safe-area-inset-left,0px))}
   header{grid-area:head;flex-direction:row;align-items:center;gap:12px}
   header .row{flex:0 0 74%}
   h1{font-size:16px;flex:1;text-align:left}
   .chip{min-height:34px;font-size:12px}
   .p1{grid-area:p1;padding:6px 10px}.p2{grid-area:p2;padding:6px 10px}
   .srow{grid-area:st}.streak{padding:6px 10px;min-height:21vh}.ev{padding:6px}
-  .ctrl{grid-area:ctrl;min-height:0}.link{grid-area:lk}
+  .ctrl{grid-area:ctrl;min-height:0}.display-settings{grid-area:lk;align-content:start}
   .label{font-size:11px;margin:0}
   .num{font-size:min(8.5vh,44px)}.bar{margin:2px 0;height:4px}
   .pct{font-size:min(7.5vh,38px)}.est{font-size:12px;margin-top:0}
@@ -179,7 +181,7 @@ header .chip{font-size:12px;padding:0 4px}
       <div class="flames" id="flames"></div>
       <div class="sinner"><span class="slabel">ハズレ連続</span><span class="snum" id="snum">0</span><span class="sunit">連</span></div>
     </section>
-    <section class="panel ev">
+    <section class="panel ev" id="evPanel">
       <div class="evl">一口当たりの期待値</div>
       <div class="evn"><span id="evnum">-</span><small>円</small></div>
     </section>
@@ -196,7 +198,10 @@ header .chip{font-size:12px;padding:0 4px}
     </div>
   </section>
 
-  <label class="link"><input type="checkbox" id="linkChk" checked>あたりの ± は全体の残りも連動する</label>
+  <div class="display-settings">
+    <label class="link"><input type="checkbox" id="showEvChk" checked aria-controls="evPanel">期待値を表示</label>
+    <label class="link"><input type="checkbox" id="linkChk" checked>あたりの ± は全体の残りも連動する</label>
+  </div>
 </div>
 
 <div class="modal" id="mSet">
@@ -260,6 +265,21 @@ header .chip{font-size:12px;padding:0 4px}
   const KEY = 'oripa-counter-v1', LKEY = 'oripa-lock-v1', CODE = '0000', MAX = 3;
   let init = { total: 0, hit: 0 }, s = { total: 0, hit: 0 }, streak = 0, linked = true, prizes = [], activeSet = -1;
   let presets = Array.from({ length: 5 }, () => ({ name: '', data: null }));
+
+  // 表示設定は端末ごとに保存し、共有カウンターには影響させない。
+  const EV_KEY = 'oripa-show-ev-v1';
+  let showEv = true;
+  try { showEv = localStorage.getItem(EV_KEY) !== 'off'; } catch(e) {}
+  function renderEvVisibility() {
+    $('evPanel').hidden = !showEv;
+    $('showEvChk').checked = showEv;
+  }
+  $('showEvChk').onchange = e => {
+    showEv = e.target.checked;
+    try { localStorage.setItem(EV_KEY, showEv ? 'on' : 'off'); } catch(e) {}
+    renderEvVisibility();
+  };
+  renderEvVisibility();
 
   /* ---- 保存 ---- */
   const endpoint = 'https://oripa-counter-69f2e-default-rtdb.asia-southeast1.firebasedatabase.app/oripaCounter/state.json';
@@ -341,7 +361,7 @@ header .chip{font-size:12px;padding:0 4px}
   });
   // 同期準備中・保存中の操作を防止する（パスコード入力は除く）。
   for(const type of ['click','input','change']) document.addEventListener(type,e=>{
-    if(e.target.closest('#lock')) return;
+    if(e.target.closest('#lock') || e.target.id === 'showEvChk') return;
     if(e.type==='input' && e.target.matches('#mPrize input:not([type=file]), #mPreset input:not([type=file])')) return;
     if((!ready||pending||polling)&&e.target.closest('button,input')) {
       e.preventDefault(); e.stopImmediatePropagation();
