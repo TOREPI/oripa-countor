@@ -226,6 +226,7 @@ header .chip{flex:1 1 auto;min-width:0;white-space:nowrap;font-size:clamp(10px,2
     <div class="pnote">CSV一括登録はプリセット画面から行えます。</div>
     <div class="plist" id="pList"></div>
     <button class="chip" id="pAdd" style="width:100%;margin-top:6px">＋ 商品を追加</button>
+    <button class="chip csv-export" id="pExport" style="width:100%;margin-top:8px">CSV出力（全景品）</button>
     <button class="chip" id="pClose" style="width:100%;margin-top:10px;background:var(--pink)">閉じる</button>
   </div>
 </div>
@@ -234,7 +235,7 @@ header .chip{flex:1 1 auto;min-width:0;white-space:nowrap;font-size:clamp(10px,2
   <div class="card">
     <h2>プリセット</h2>
     <div class="pnote">今の状態（残り数・あたり商品・ハズレ連続）を5つまで保存できます</div>
-    <div class="pnote">登録先のセットを選んでCSVを登録してください。</div>
+    <div class="pnote">登録先のセットを選んでCSVを登録・出力できます。</div>
     <input type="file" id="psFile" accept=".csv,text/csv" hidden style="display:none">
     <div class="pnote" id="psImportMsg" role="status" style="white-space:pre-wrap"></div>
     <div id="psList"></div>
@@ -353,7 +354,7 @@ header .chip{flex:1 1 auto;min-width:0;white-space:nowrap;font-size:clamp(10px,2
   });
   // 同期準備中・保存中の共有データ操作を防止する（ローカル設定は除く）。
   for(const type of ['click','input','change']) document.addEventListener(type,e=>{
-    if(['showEvChk','btnSettings','settingsClose'].includes(e.target.id)) return;
+    if(['showEvChk','btnSettings','settingsClose'].includes(e.target.id) || e.target.closest('.csv-export')) return;
     if(e.type==='input' && e.target.matches('#mPrize input:not([type=file]), #mPreset input:not([type=file])')) return;
     if((!ready||pending||polling)&&e.target.closest('button,input')) {
       e.preventDefault(); e.stopImmediatePropagation();
@@ -508,6 +509,33 @@ header .chip{flex:1 1 auto;min-width:0;white-space:nowrap;font-size:clamp(10px,2
     if (!result.length) throw new Error('登録できる景品がありません');
     return result;
   }
+  /* ---- CSV出力（インポートと同じ形式） ---- */
+  function buildPrizeCSV(list) {
+    if (!Array.isArray(list) || !list.length) throw Error('出力できる景品がありません');
+    const quote = value => '"' + String(value).replace(/"/g, '""') + '"';
+    const rows = ['No,景品名,金額'];
+    list.forEach((p, i) => {
+      const name = String(p.name ?? '').trim(), price = Number(p.price ?? 0);
+      if (!name || ['合計','総合計','小計'].includes(name) || !Number.isSafeInteger(price) || price < 0) {
+        throw Error((i+1)+'件目の景品名または金額を確認してください。');
+      }
+      rows.push((i+1)+','+quote(name)+','+price);
+    });
+    return '\uFEFF' + rows.join('\r\n') + '\r\n';
+  }
+  function downloadPrizeCSV(list, label) {
+    if (!ready || pending) { alert('同期・保存が完了してからCSVを出力してください。'); return; }
+    try {
+      const csv = buildPrizeCSV(list);
+      const filename = String(label || '景品一覧').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 100) || '景品一覧';
+      const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'}));
+      const a = document.createElement('a');
+      a.href = url; a.download = filename + '.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) { alert('CSV出力エラー：'+err.message); }
+  }
+  $('pExport').onclick = () => downloadPrizeCSV(prizes, activeSet >= 0 ? (presets[activeSet]?.name || 'セット'+(activeSet+1)) : '現在の景品一覧');
   let csvTarget = null;
   function choosePresetCSV(i) {
     csvTarget = { index:i, original:JSON.stringify(presets[i]), wasActive:activeSet===i, current:activeSet===i?snapshot():null };
@@ -604,7 +632,11 @@ header .chip{flex:1 1 auto;min-width:0;white-space:nowrap;font-size:clamp(10px,2
       else { cl.textContent = '削除'; cl.disabled = true; }
       bar.append(sv, ld, cl);
       const csv=mk("button","chip","このセットにCSV登録"); csv.style.cssText="width:100%;margin-top:8px"; csv.onclick=()=>choosePresetCSV(i);
-      card.append(top, info, bar, csv); box.appendChild(card);
+      const ex=mk('button','chip csv-export','CSV出力（全景品）');
+      ex.style.cssText='width:100%;margin-top:6px';
+      ex.disabled=!(i===activeSet ? prizes.length : d?.prizes?.length);
+      ex.onclick=()=>downloadPrizeCSV(i===activeSet ? prizes : (presets[i].data?.prizes || []), presets[i].name || 'セット'+(i+1));
+      card.append(top, info, bar, csv, ex); box.appendChild(card);
     });
   }
   $('btnPreset').onclick = () => { drawPresets(); $('mPreset').classList.add('on'); };
