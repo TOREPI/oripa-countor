@@ -88,22 +88,6 @@ h1{margin:0;font-size:19px;font-weight:900;text-align:center;text-shadow:0 0 12p
 .card .setting-option input:checked::before{transform:translateX(20px)}
 .card .setting-option input:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .err{color:#ff9fc9;font-size:13px;min-height:18px;margin-top:6px;text-align:center}
-/* passcode lock */
-#lock{position:fixed;inset:0;z-index:100;background:radial-gradient(120% 70% at 50% 0%,var(--bg2) 0%,var(--bg) 65%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:calc(20px + env(safe-area-inset-top,0px)) 20px calc(20px + env(safe-area-inset-bottom,0px))}
-#lock.off{display:none}
-#lock h2{margin:0;font-size:24px;font-weight:900;text-shadow:0 0 12px rgba(255,45,149,.7)}
-#lockMsg{min-height:22px;font-size:15px;color:var(--pink2);text-align:center}
-.dots{display:flex;gap:16px}
-.dots i{width:20px;height:20px;border-radius:50%;border:2px solid var(--pink);box-shadow:0 0 8px rgba(255,45,149,.5)}
-.dots i.f{background:var(--pink)}
-.dots.shake{animation:sh .35s}
-@keyframes sh{20%{transform:translateX(-10px)}40%{transform:translateX(10px)}60%{transform:translateX(-8px)}80%{transform:translateX(8px)}}
-.pad{display:grid;grid-template-columns:repeat(3,76px);gap:14px;margin-top:6px}
-.pad button{height:76px;border-radius:50%;border:2px solid #4a4f6e;background:var(--gray);color:#fff;font:inherit;font-size:30px;font-weight:900;cursor:pointer}
-.pad button:active{background:var(--pink);border-color:var(--pink)}
-.pad .sp{visibility:hidden}
-#lock.blocked .dots,#lock.blocked .pad{display:none}
-#lock.blocked #lockMsg{font-size:20px;line-height:1.6;color:#ff9fc9}
 .card .chip{display:block}
 .prow{display:flex;gap:5px;align-items:center;margin-bottom:8px}
 .prow input{height:44px;font-size:16px;font-weight:800;border-radius:12px;padding:0 10px;text-align:left;width:auto;min-width:0}
@@ -149,9 +133,6 @@ header .chip{flex:1 1 auto;min-width:0;white-space:nowrap;font-size:clamp(10px,2
   .evl{font-size:clamp(10px,2.8vh,14px)}.evn{font-size:min(12vh,48px)}
   .big{min-height:60px;border-radius:18px}.big b{font-size:22px}.big span{font-size:10px}
   .pm button{height:40px;font-size:22px}
-  #lock{gap:6px}#lock h2{font-size:18px}
-  .pad{grid-template-columns:repeat(3,54px);gap:8px;margin-top:2px}.pad button{height:54px;font-size:24px}
-  .dots i{width:16px;height:16px}
 }
 </style>
 </head>
@@ -270,17 +251,10 @@ header .chip{flex:1 1 auto;min-width:0;white-space:nowrap;font-size:clamp(10px,2
   </div>
 </div>
 
-<div id="lock">
-  <h2>トレぴオリパ</h2>
-  <div id="lockMsg">パスコードを入力してください</div>
-  <div class="dots" id="dots"><i></i><i></i><i></i><i></i></div>
-  <div class="pad" id="pad"></div>
-</div>
-
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const KEY = 'oripa-counter-v1', LKEY = 'oripa-lock-v1', CODE = '0000', MAX = 3;
+  const KEY = 'oripa-counter-v1';
   let init = { total: 0, hit: 0 }, s = { total: 0, hit: 0 }, streak = 0, linked = true, prizes = [], activeSet = -1;
   let presets = Array.from({ length: 5 }, () => ({ name: '', data: null }));
 
@@ -379,7 +353,7 @@ header .chip{flex:1 1 auto;min-width:0;white-space:nowrap;font-size:clamp(10px,2
   });
   // 同期準備中・保存中の共有データ操作を防止する（ローカル設定は除く）。
   for(const type of ['click','input','change']) document.addEventListener(type,e=>{
-    if(e.target.closest('#lock') || ['showEvChk','btnSettings','settingsClose'].includes(e.target.id)) return;
+    if(['showEvChk','btnSettings','settingsClose'].includes(e.target.id)) return;
     if(e.type==='input' && e.target.matches('#mPrize input:not([type=file]), #mPreset input:not([type=file])')) return;
     if((!ready||pending||polling)&&e.target.closest('button,input')) {
       e.preventDefault(); e.stopImmediatePropagation();
@@ -646,38 +620,6 @@ header .chip{flex:1 1 auto;min-width:0;white-space:nowrap;font-size:clamp(10px,2
     e.style.animationDelay = (-Math.random() * 0.8).toFixed(2) + 's';
     $('flames').appendChild(e);
   }
-
-  /* ---- パスコード ---- */
-  const lock = $('lock'), msg = $('lockMsg'), dots = $('dots'), pad = $('pad');
-  let st = { miss: 0, blocked: false }, buf = '';
-  try { const d = JSON.parse(localStorage.getItem(LKEY) || 'null'); if (d) st = d; } catch (e) {}
-  const lsave = () => { try { localStorage.setItem(LKEY, JSON.stringify(st)); } catch (e) {} };
-  const showBlocked = () => { lock.classList.add('blocked'); msg.innerHTML = '3回間違えたため<br>ブロックされました'; };
-  const drawDots = () => [...dots.children].forEach((d, i) => d.classList.toggle('f', i < buf.length));
-  function press(k) {
-    if (st.blocked) return;
-    if (k === 'del') { buf = buf.slice(0, -1); drawDots(); return; }
-    if (buf.length >= 4) return;
-    buf += k; drawDots();
-    if (buf.length < 4) return;
-    if (buf === CODE) { st.miss = 0; lsave(); lock.classList.add('off'); return; }
-    st.miss++;
-    if (st.miss >= MAX) { st.blocked = true; lsave(); showBlocked(); }
-    else {
-      lsave();
-      msg.textContent = 'パスコードが違います（あと' + (MAX - st.miss) + '回）';
-      dots.classList.remove('shake'); void dots.offsetWidth; dots.classList.add('shake');
-      if (navigator.vibrate) navigator.vibrate(60);
-    }
-    buf = ''; setTimeout(drawDots, 250);
-  }
-  ['1','2','3','4','5','6','7','8','9','','0','del'].forEach(k => {
-    const b = document.createElement('button');
-    if (k === '') b.className = 'sp';
-    else { b.textContent = k === 'del' ? '⌫' : k; b.onclick = () => press(k); }
-    pad.appendChild(b);
-  });
-  if (st.blocked) showBlocked();
 
   /* ---- 起動 ---- */
   const had = load();
